@@ -1,0 +1,24 @@
+{
+  "name": "graph.io",
+  "version": "1.0.0",
+  "description": "Client for the game graph.io",
+  "homepage": "https://github.com/PilVlat/graph.io#readme",
+  "bugs": {
+    "url": "https://github.com/PilVlat/graph.io/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/PilVlat/graph.io.git"
+  },
+  "license": "MIT",
+  "author": "Pilvlat",
+  "type": "module",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "dependencies": {
+    "react": "^19.3.1",
+    "vite": "^8.3.8"
+  }
+}
