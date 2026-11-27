@@ -45,10 +45,23 @@ impl ParametricFunction for Id {
 
 #[wasm_bindgen]
 pub struct Player {
-    center_x:f32,
-    center_y:f32,
-    size:f32,
-    t:f32
+    pub center_x:f32,
+    pub center_y:f32,
+    pub size:f32,
+    pub t:f32
+}
+
+#[wasm_bindgen]
+impl Player {
+    #[wasm_bindgen(constructor)]
+    pub fn new(center_x : f32, center_y : f32, size : f32, t : f32) -> Player {
+        Player {
+            center_x : center_x,
+            center_y : center_y,
+            size : size,
+            t : t
+        }
+    }
 }
 
 #[wasm_bindgen]
