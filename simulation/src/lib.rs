@@ -1,51 +1,41 @@
 use wasm_bindgen::prelude::*;
 use std::sync::Mutex;
+use std::f32::consts::PI;
 
 const GRID_SIZE : f32 = 500.0;
 const SPEED : f32 = 10.0; // units / s
 const TICKRATE : f32 = 30.0;
-static playerDisplay : Mutex<Player> = Mutex::new(Player{center_x:50.0, center_y:50.0, size:10.0, t:0.0, id:1});
-static playerTrue : Mutex<Player> = Mutex::new(Player{center_x:50.0, center_y:50.0, size:10.0, t:0.0, id:1});
-static currTick : Mutex<i32> = Mutex::new(0);
+const PROJ_RATIO : f32 = 0.5;
+const PROJ_AREA : f32 = 20.0;
+static PLAYER_DISPLAY : Mutex<Player> = Mutex::new(Player{center_x:50.0, center_y:50.0, size:10.0, t:0.0, id:1});
+static PLAYER_TRUE : Mutex<Player> = Mutex::new(Player{center_x:50.0, center_y:50.0, size:10.0, t:0.0, id:1});
+static CURR_TICK : Mutex<i32> = Mutex::new(0);
+static COS : Mutex<ParamFunc> = Mutex::new(ParamFunc{scale_x:0.0, scale_y:0.0, evaluate:cos_par});
 
-trait ParametricFunction {
-    fn evaluate(t : f32) -> (f32, f32);
+
+
+struct ParamFunc {
+    scale_x : f32,
+    scale_y : f32,
+    evaluate : fn(f32) -> (f32, f32)
 }
 
-struct Cos;
-struct Sin;
-struct Y0;
-struct X0;
-struct Id;
-
-impl ParametricFunction for Cos {
-    fn evaluate(t : f32) -> (f32, f32) {
-        (t, f32::cos(t))
+impl ParamFunc {
+    fn init(&mut self) {
+        // TODO : Change the 0.5 to something more logical to handle y=0;
+        self.scale_x = 0.5;
+        self.scale_y = 0.5;
+        for i in -1000..1000 {
+            let t = (i as f32) * PI / 1000.0;
+            let (x,y) = (self.evaluate)(t);
+            self.scale_x =  self.scale_x.max(x.abs());
+            self.scale_y = self.scale_y.max(y.abs());
+        }
     }
 }
 
-impl ParametricFunction for Sin {
-    fn evaluate(t : f32) -> (f32, f32) {
-        (t, f32::sin(t))
-    }
-}
-
-impl ParametricFunction for Y0 {
-    fn evaluate(t : f32) -> (f32, f32) {
-        (t, 0.0)
-    }
-}
-
-impl ParametricFunction for X0 {
-    fn evaluate(t : f32) -> (f32, f32) {
-        (0.0, t)
-    }
-}
-
-impl ParametricFunction for Id {
-    fn evaluate(t : f32) -> (f32, f32) {
-        (t,t)
-    }
+fn cos_par(t : f32) -> (f32, f32) {
+    (t, f32::cos(t))
 }
 
 
@@ -85,19 +75,54 @@ fn get_canvas_ctx() -> web_sys::CanvasRenderingContext2d {
     return ctx;
 }
 
+#[wasm_bindgen(start)]
+pub fn initialise() {
+    let mut cos = COS.lock().unwrap();
+    cos.init();
+}
+
 #[wasm_bindgen]
 pub fn process_inputs(movement_dir : MovementDirections, projectile_dir : ProjectileDirections) {
     let ctx = get_canvas_ctx();
     let (dx, dy) = PLAYER_MOVEMENT[movement_dir as usize];
     ctx.reset();
     ctx.set_fill_style_str("pink");
+    let x : f32;
+    let y : f32;
+    let t : f32;
+    let size : f32;
     {
-        let mut guard = playerTrue.lock().expect("Unable to lock PlayerTrue");
+        let mut guard = PLAYER_TRUE.lock().expect("Unable to lock PlayerTrue");
         guard.center_x = (guard.center_x + dx * SPEED / TICKRATE).max(0.0).min(GRID_SIZE);
         guard.center_y = (guard.center_y + dy * SPEED / TICKRATE).max(0.0).min(GRID_SIZE);
-        ctx.round_rect_with_f64((guard.center_x - guard.size / 2.0) as f64, (guard.center_y - guard.size / 2.0) as f64, guard.size as f64, guard.size as f64, (guard.size / 2.0) as f64).expect("Can't draw on canvas");
+        guard.t = (guard.t + PROJECTILE_MOVEMENT[projectile_dir as usize]).max(-PI).min(PI);
+        x = guard.center_x;
+        y = guard.center_y;
+        t = guard.t;
+        size = guard.size;
+    }
+    ctx.round_rect_with_f64((x - size / 2.0) as f64, (y - size / 2.0) as f64, size as f64, size as f64, (size / 2.0) as f64).expect("Can't draw player on canvas");
+    let proj_size : f32= size * PROJ_RATIO;
+    let offset_x : f32;
+    let offset_y : f32;
+    let scale_x : f32;
+    let scale_y : f32;
+    {
+        let cos = COS.lock().expect("Unable to lock cos");
+        (offset_x, offset_y) = (cos.evaluate)(t);
+        (scale_x, scale_y) = (cos.scale_x, cos.scale_y); 
     }
     ctx.fill();
+    ctx.set_fill_style_str("red");
+    ctx.round_rect_with_f64((x + PROJ_AREA * offset_x / scale_x - proj_size / 2.0) as f64, (y + PROJ_AREA * offset_y / scale_y - proj_size / 2.0) as f64, proj_size as f64, proj_size as f64, (proj_size / 2.0) as f64).expect("Can't draw projectile on canvas");
+    ctx.fill();
+    log(format!("{} {}", scale_x, scale_y).as_str());
+    log(format!("X:{}, Y:{}, PX:{}, PY:{}", x, y, x + PROJ_AREA * offset_x / scale_x, y + PROJ_AREA * offset_y / scale_y).as_str());
+}
+
+#[wasm_bindgen(js_namespace = console)]
+extern {
+    fn log(s : & str);
 }
 
 
