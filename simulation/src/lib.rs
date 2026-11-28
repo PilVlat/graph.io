@@ -11,6 +11,8 @@ static PLAYER_DISPLAY : Mutex<Player> = Mutex::new(Player{center_x:50.0, center_
 static PLAYER_TRUE : Mutex<Player> = Mutex::new(Player{center_x:50.0, center_y:50.0, size:10.0, t:0.0, id:1});
 static CURR_TICK : Mutex<i32> = Mutex::new(0);
 static COS : Mutex<ParamFunc> = Mutex::new(ParamFunc{scale_x:0.0, scale_y:0.0, evaluate:cos_par});
+static SIN : Mutex<ParamFunc> = Mutex::new(ParamFunc{scale_x:0.0, scale_y:0.0, evaluate:sin_par});
+static CTX : Mutex<Option<web_sys::CanvasRenderingContext2d>> = Mutex::new(None);
 
 
 
@@ -38,6 +40,10 @@ fn cos_par(t : f32) -> (f32, f32) {
     (t, f32::cos(t))
 }
 
+fn sin_par(t : f32) -> (f32, f32) {
+    (t, f32::sin(t))
+}
+
 
 pub struct Player {
     pub center_x : f32,
@@ -62,7 +68,7 @@ pub enum MovementDirections {
 const PLAYER_MOVEMENT : [(f32, f32); 4] = [(-1.0,0.0),(1.0,0.0),(0.0,1.0),(0.0,-1.0)];
 const PROJECTILE_MOVEMENT : [f32; 2] = [-1.0,1.0];
 
-fn get_canvas_ctx() -> web_sys::CanvasRenderingContext2d {
+fn init_canvas_ctx() {
     let document = web_sys::window().expect("Window not found").document().expect("No document");
     let canvas = document.get_element_by_id("canvas").expect("Canvas not found");
     let canvas = canvas.dyn_into::<web_sys::HtmlCanvasElement>().expect("Canvas not convertible to htmlCanvas");
@@ -72,21 +78,34 @@ fn get_canvas_ctx() -> web_sys::CanvasRenderingContext2d {
         .expect("Conversion from canvas to ctx returned null")
         .dyn_into::<web_sys::CanvasRenderingContext2d>()
         .expect("Ctx conversion to Ctx2d failed");
-    return ctx;
+    let mut ctx_guard = CTX.lock().unwrap();
+    ctx_guard.replace(ctx);
 }
 
 #[wasm_bindgen(start)]
 pub fn initialise() {
     let mut cos = COS.lock().unwrap();
     cos.init();
+    let mut sin = SIN.lock().unwrap();
+    sin.init();
 }
 
 #[wasm_bindgen]
 pub fn process_inputs(movement_dir : MovementDirections, projectile_dir : ProjectileDirections) {
-    let ctx = get_canvas_ctx();
+    let mut ctx_init_needed = false;
+    {
+        match &*CTX.lock().unwrap() {
+            None => {
+                ctx_init_needed = true;
+            },
+            Some(_val) => {}
+        }
+    }
+    if ctx_init_needed {
+        init_canvas_ctx();
+    }
+    log("HFDSHLF");
     let (dx, dy) = PLAYER_MOVEMENT[movement_dir as usize];
-    ctx.reset();
-    ctx.set_fill_style_str("pink");
     let x : f32;
     let y : f32;
     let t : f32;
@@ -101,23 +120,33 @@ pub fn process_inputs(movement_dir : MovementDirections, projectile_dir : Projec
         t = guard.t;
         size = guard.size;
     }
-    ctx.round_rect_with_f64((x - size / 2.0) as f64, (y - size / 2.0) as f64, size as f64, size as f64, (size / 2.0) as f64).expect("Can't draw player on canvas");
     let proj_size : f32= size * PROJ_RATIO;
     let offset_x : f32;
     let offset_y : f32;
     let scale_x : f32;
     let scale_y : f32;
     {
-        let cos = COS.lock().expect("Unable to lock cos");
-        (offset_x, offset_y) = (cos.evaluate)(t);
-        (scale_x, scale_y) = (cos.scale_x, cos.scale_y); 
+        let sin = SIN.lock().expect("Unable to lock sin");
+        (offset_x, offset_y) = (sin.evaluate)(t);
+        (scale_x, scale_y) = (sin.scale_x, sin.scale_y); 
     }
-    ctx.fill();
-    ctx.set_fill_style_str("red");
-    ctx.round_rect_with_f64((x + PROJ_AREA * offset_x / scale_x - proj_size / 2.0) as f64, (y + PROJ_AREA * offset_y / scale_y - proj_size / 2.0) as f64, proj_size as f64, proj_size as f64, (proj_size / 2.0) as f64).expect("Can't draw projectile on canvas");
-    ctx.fill();
-    log(format!("{} {}", scale_x, scale_y).as_str());
-    log(format!("X:{}, Y:{}, PX:{}, PY:{}", x, y, x + PROJ_AREA * offset_x / scale_x, y + PROJ_AREA * offset_y / scale_y).as_str());
+    let ctx_guard = CTX.lock().unwrap();
+    match &*ctx_guard {
+        Some(ctx) => {
+            ctx.reset();
+            ctx.begin_path();
+            ctx.round_rect_with_f64((x - size / 2.0) as f64, (y - size / 2.0) as f64, size as f64, size as f64, (size / 2.0) as f64).expect("Can't draw player on canvas");
+            ctx.set_fill_style_str("blue");
+            ctx.fill();
+            ctx.begin_path();
+            ctx.set_fill_style_str("red");
+            ctx.round_rect_with_f64((x + PROJ_AREA * offset_x / scale_x - proj_size / 2.0) as f64, (y - PROJ_AREA * offset_y / scale_y - proj_size / 2.0) as f64, proj_size as f64, proj_size as f64, (proj_size / 2.0) as f64).expect("Can't draw projectile on canvas");
+            // y - offset because positive is down in canvas
+            ctx.fill();
+
+        },
+        None => {panic!("...");}
+    }
 }
 
 #[wasm_bindgen(js_namespace = console)]
