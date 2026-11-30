@@ -7,14 +7,32 @@ const SPEED : f32 = 10.0; // units / s
 const TICKRATE : f32 = 30.0;
 const PROJ_RATIO : f32 = 0.5;
 const PROJ_AREA : f32 = 20.0;
+const START_SIZE : f32 = 10.0;
+
 static PLAYER_DISPLAY : Mutex<Player> = Mutex::new(Player{center_x:50.0, center_y:50.0, size:10.0, t:0.0, id:1});
 static PLAYER_TRUE : Mutex<Player> = Mutex::new(Player{center_x:50.0, center_y:50.0, size:10.0, t:0.0, id:1});
-static CURR_TICK : Mutex<i32> = Mutex::new(0);
+
+static LAST_VERIF_TICK : Mutex<i32> = Mutex::new(0);
+static TIME_LAST_VERIF_TICK : Mutex<f64> = Mutex::new(0.0);
+
 static COS : Mutex<ParamFunc> = Mutex::new(ParamFunc{scale_x:0.0, scale_y:0.0, evaluate:cos_par});
 static SIN : Mutex<ParamFunc> = Mutex::new(ParamFunc{scale_x:0.0, scale_y:0.0, evaluate:sin_par});
 static CTX : Mutex<Option<web_sys::CanvasRenderingContext2d>> = Mutex::new(None);
 
+const DEFAULT_STATE : Option<State> = None;
+const DEFAULT_INP : Option<Input> = None;
+static BUFFER_STATE : Mutex<[Option<State>; 1024]> = Mutex::new([DEFAULT_STATE;1024]);
+static BUFFER_INP : Mutex<[Option<Input>; 1024]> = Mutex::new([DEFAULT_INP;1024]);
 
+struct Input {
+    movement_dir : MovementDirections,
+    projectile_dir : ProjectileDirections
+}
+
+struct State {
+    player : Player,
+    opponents : Vec<Opponent>
+}
 
 struct ParamFunc {
     scale_x : f32,
@@ -44,6 +62,14 @@ fn sin_par(t : f32) -> (f32, f32) {
     (t, f32::sin(t))
 }
 
+pub struct Opponent {
+    pub center_x : f32,
+    pub center_y : f32,
+    pub size : f32,
+    pub proj_off_x : f32,
+    pub proj_off_y : f32,
+    pub id : i32
+}
 
 pub struct Player {
     pub center_x : f32,
@@ -68,43 +94,34 @@ pub enum MovementDirections {
 const PLAYER_MOVEMENT : [(f32, f32); 4] = [(-1.0,0.0),(1.0,0.0),(0.0,1.0),(0.0,-1.0)];
 const PROJECTILE_MOVEMENT : [f32; 2] = [-1.0,1.0];
 
-fn init_canvas_ctx() {
-    let document = web_sys::window().expect("Window not found").document().expect("No document");
-    let canvas = document.get_element_by_id("canvas").expect("Canvas not found");
-    let canvas = canvas.dyn_into::<web_sys::HtmlCanvasElement>().expect("Canvas not convertible to htmlCanvas");
-    let ctx = canvas
-        .get_context("2d")
-        .expect("Failed to convert canvas to ctx")
-        .expect("Conversion from canvas to ctx returned null")
-        .dyn_into::<web_sys::CanvasRenderingContext2d>()
-        .expect("Ctx conversion to Ctx2d failed");
-    let mut ctx_guard = CTX.lock().unwrap();
-    ctx_guard.replace(ctx);
+pub fn init_tick() {
+    {
+        let mut guard = LAST_VERIF_TICK.lock().unwrap();
+        *guard = 0;
+    }
+    {
+        let mut guard = TIME_LAST_VERIF_TICK.lock().unwrap();
+        *guard = now();
+    }
 }
 
 #[wasm_bindgen(start)]
 pub fn initialise() {
+    console_error_panic_hook::set_once();
     let mut cos = COS.lock().unwrap();
     cos.init();
     let mut sin = SIN.lock().unwrap();
     sin.init();
+    init_tick();
 }
+
+
 
 #[wasm_bindgen]
 pub fn process_inputs(movement_dir : MovementDirections, projectile_dir : ProjectileDirections) {
-    let mut ctx_init_needed = false;
-    {
-        match &*CTX.lock().unwrap() {
-            None => {
-                ctx_init_needed = true;
-            },
-            Some(_val) => {}
-        }
-    }
-    if ctx_init_needed {
+    if !is_ctx_init() {
         init_canvas_ctx();
     }
-    log("HFDSHLF");
     let (dx, dy) = PLAYER_MOVEMENT[movement_dir as usize];
     let x : f32;
     let y : f32;
@@ -149,11 +166,42 @@ pub fn process_inputs(movement_dir : MovementDirections, projectile_dir : Projec
     }
 }
 
+#[wasm_bindgen(js_namespace = performance)]
+extern {
+    fn now() -> f64;
+}
+
 #[wasm_bindgen(js_namespace = console)]
 extern {
     fn log(s : & str);
 }
 
+fn init_canvas_ctx() {
+    let document = web_sys::window().expect("Window not found").document().expect("No document");
+    let canvas = document.get_element_by_id("canvas").expect("Canvas not found");
+    let canvas = canvas.dyn_into::<web_sys::HtmlCanvasElement>().expect("Canvas not convertible to htmlCanvas");
+    let ctx = canvas
+        .get_context("2d")
+        .expect("Failed to convert canvas to ctx")
+        .expect("Conversion from canvas to ctx returned null")
+        .dyn_into::<web_sys::CanvasRenderingContext2d>()
+        .expect("Ctx conversion to Ctx2d failed");
+    let mut ctx_guard = CTX.lock().unwrap();
+    ctx_guard.replace(ctx);
+}
+
+pub fn is_ctx_init() -> bool {
+    {
+        match &*CTX.lock().unwrap() {
+            None => {
+                return false;
+            },
+            Some(_val) => {
+                return true;
+            }
+        }
+    }
+}
 
 // #[wasm_bindgen]
 // impl Player {

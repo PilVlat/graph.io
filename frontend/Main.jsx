@@ -14,7 +14,6 @@ function Main() {
             switch (e.key) {
                 case (" ") :
                     projectileDir.current = (projectileDir.current == ProjectileDirections.Backwards ? ProjectileDirections.Forwards : ProjectileDirections.Backwards);
-                    console.log(projectileDir.current);
                     break;
             };
         }
@@ -29,27 +28,22 @@ function Main() {
                 case ("w") :
                 case ("W") :
                 case ("ArrowUp") :
-                    movementDir.current = MovementDirections.Up;
-                    console.log("W PRESSED");
-                    
+                    movementDir.current = MovementDirections.Up;                    
                     break;
                 case ("ArrowDown") :
                 case ("s") : 
                 case ("S") :
                     movementDir.current = MovementDirections.Down;
-                    console.log("S PRESSED");
                     break;
                 case ("a") :
                 case ("A") :
                 case ("ArrowLeft") :
                     movementDir.current = MovementDirections.Left;
-                    console.log("A PRESSED");
                     break;
                 case ("d") :
                 case ("D") : 
                 case ("ArrowRight") : 
                 movementDir.current = MovementDirections.Right;
-                console.log("D PRESSED");
                 break;
             };
         } 
