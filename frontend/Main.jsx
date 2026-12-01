@@ -1,13 +1,25 @@
-import { StrictMode, useRef, useEffect, useState } from "react";
+import { StrictMode, useRef, useEffect } from "react";
 import { createRoot } from "react-dom/client";
-import init, { process_inputs, MovementDirections, ProjectileDirections } from "./simulation_pkg/simulation.js"
+import init, { process_inputs, MovementDirections, ProjectileDirections, serialise_inp } from "./simulation_pkg/simulation.js"
 
 await init();
+
+
 
 function Main() {
     const movementDir = useRef(MovementDirections.Right);
     const projectileDir = useRef(ProjectileDirections.Forwards);
+    const socket = useRef(new WebSocket("ws://127.0.0.1:8080"));
     const TICKRATE = 30;
+    socket.current.addEventListener("message", (e) => {
+        console.log(`Server sent : ${e.data}`);
+    });
+
+    socket.current.addEventListener("open", (e) => {
+        console.log(`Server connected : ${e}`);
+        socket.current.send(serialise_inp(movementDir.current, projectileDir.current));
+    });
+
 
     useEffect(() => {
         function handleKeyUp(e) {

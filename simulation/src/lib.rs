@@ -1,19 +1,11 @@
 use wasm_bindgen::prelude::*;
 use web_sys::CanvasRenderingContext2d;
 use std::any::Any;
-use std::ops::DerefMut;
 use std::sync::Mutex;
 use std::f32::consts::PI;
 use std::any::TypeId;
-
-const GRID_SIZE : f32 = 500.0;
-const SPEED : f32 = 10.0; // units / s
-const TICKRATE : f32 = 30.0;
-const PROJ_RATIO : f32 = 0.5;
-const PROJ_AREA_FACTOR : f32 = 2.0;
-const START_SIZE : f32 = 10.0;
-const BUFF_SIZE : usize = 1024;
-
+use serde::Serialize;
+use utils::*;
 
 static PLAYER_DISPLAY : Mutex<Player> = Mutex::new(Player{center_x:50.0, center_y:50.0, size:10.0, t:0.0, id:1, func:Function::Cos});
 static PLAYER_TRUE : Mutex<Player> = Mutex::new(Player{center_x:50.0, center_y:50.0, size:10.0, t:0.0, id:1, func:Function::Cos});
@@ -30,6 +22,8 @@ const DEFAULT_INP : Option<Input> = None;
 static BUFFER_STATE : Mutex<[Option<State>; BUFF_SIZE]> = Mutex::new([DEFAULT_STATE;BUFF_SIZE]);
 static BUFFER_INP : Mutex<[Option<Input>; BUFF_SIZE]> = Mutex::new([DEFAULT_INP;BUFF_SIZE]);
 
+#[derive(Serialize)]
+#[derive(Clone)]
 pub struct Input {
     movement_dir : MovementDirections,
     projectile_dir : ProjectileDirections
@@ -41,54 +35,9 @@ pub struct State {
     opponents : Vec<Opponent>
 }
 
-pub struct ParamFunc {
-    scale_x : f32,
-    scale_y : f32,
-    evaluate : fn(f32) -> (f32, f32)
-}
 
-impl ParamFunc {
-    fn init(&mut self) {
-        // TODO : Change the 0.5 to something more logical to handle y=0;
-        self.scale_x = 0.5;
-        self.scale_y = 0.5;
-        for i in -1000..1000 {
-            let t = (i as f32) * PI / 1000.0;
-            let (x,y) = (self.evaluate)(t);
-            self.scale_x =  self.scale_x.max(x.abs());
-            self.scale_y = self.scale_y.max(y.abs());
-        }
-    }
-}
 
-pub fn cos_par(t : f32) -> (f32, f32) {
-    (t, f32::cos(t))
-}
-
-pub fn sin_par(t : f32) -> (f32, f32) {
-    (t, f32::sin(t))
-}
-
-#[derive(Clone)]
-pub enum Function {
-    Cos,
-    Sin
-}
-
-pub trait PlayerLike {
-    fn get_position(&self) -> (f32, f32, f32, f32, f32, f32);
-    // Should return centerx, centery, size, off_x, off_y, off_size
-}
  
-#[derive(Clone)]
-pub struct Opponent {
-    pub center_x : f32,
-    pub center_y : f32,
-    pub size : f32,
-    pub proj_off_x : f32,
-    pub proj_off_y : f32,
-    pub id : i32
-}
 
 #[derive(Clone)]
 pub struct Player {
@@ -133,17 +82,15 @@ impl PlayerLike for Player {
     }
 }
 
-impl PlayerLike for Opponent {
-    fn get_position(&self) -> (f32, f32, f32, f32, f32, f32) {
-        (self.center_x, self.center_y, self.size, self.proj_off_x, self.proj_off_y, self.size * PROJ_RATIO)
-    }
-}
 
+#[derive(Clone, Serialize)]
 #[wasm_bindgen]
 pub enum ProjectileDirections {
     Backwards,
     Forwards
 }
+
+#[derive(Clone, Serialize)]
 #[wasm_bindgen]
 pub enum MovementDirections {
     Left,
@@ -151,8 +98,6 @@ pub enum MovementDirections {
     Down,
     Up
 }
-const PLAYER_MOVEMENT : [(f32, f32); 4] = [(-1.0,0.0),(1.0,0.0),(0.0,1.0),(0.0,-1.0)];
-const PROJECTILE_MOVEMENT : [f32; 2] = [-1.0,1.0];
 
 
 #[wasm_bindgen(start)]
@@ -178,7 +123,6 @@ pub fn draw_player<T : PlayerLike + 'static> (player : &T,  ctx : &CanvasRenderi
     ctx.round_rect_with_f64((x + offset_x - proj_size / 2.0) as f64, (y - offset_y - proj_size / 2.0) as f64, proj_size as f64, proj_size as f64, (proj_size / 2.0) as f64).expect("Can't draw projectile on canvas");
     // y - offset because positive is down in canvas
     ctx.fill();
-
 }
 
 pub fn render(state_idx : usize) {
@@ -201,6 +145,10 @@ pub fn render(state_idx : usize) {
 }
 
 pub fn simulate_actions(state_idx : usize, input : Input) {
+    {
+        let mut inp_guard = BUFFER_INP.lock().unwrap();
+        inp_guard[state_idx] = Some(input.clone());
+    }
     let mut states_guard = BUFFER_STATE.lock().unwrap();
     let mut prev_state;
     match &((*states_guard)[state_idx]) {
@@ -221,8 +169,11 @@ pub fn process_inputs(movement_dir : MovementDirections, projectile_dir : Projec
     render(*tick_guard as usize);
     simulate_actions(*tick_guard as usize, Input{movement_dir, projectile_dir});
     *tick_guard = (*tick_guard + 1) % BUFF_SIZE as i32;
-    // let tick: &mut i32 = tick_guard.deref_mut();
-    // *tick = (*tick + 1) % BUFF_SIZE as i32;
+}
+
+#[wasm_bindgen]
+pub fn serialise_inp(movement_dir : MovementDirections, projectile_dir : ProjectileDirections) -> String {
+    serde_json::to_string(&Input{movement_dir, projectile_dir}).unwrap()
 }
 
 #[wasm_bindgen(js_namespace = performance)]
@@ -277,17 +228,3 @@ pub fn is_ctx_init() -> bool {
         }
     }
 }
-
-// #[wasm_bindgen]
-// impl Player {
-//     #[wasm_bindgen(constructor)]
-//     pub fn new(center_x : f32, center_y : f32, size : f32, t : f32, id : i32) -> Player {
-//         Player {
-//             center_x : center_x,
-//             center_y : center_y,
-//             size : size,
-//             t : t,
-//             id : id
-//         }
-//     }
-// }
