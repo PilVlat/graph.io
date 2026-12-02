@@ -1,4 +1,5 @@
 use std::f32::consts::PI;
+use serde::Serialize;
 
 pub const GRID_SIZE : f32 = 500.0;
 pub const SPEED : f32 = 10.0; // units / s
@@ -7,28 +8,48 @@ pub const PROJ_RATIO : f32 = 0.5;
 pub const PROJ_AREA_FACTOR : f32 = 2.0;
 pub const START_SIZE : f32 = 10.0;
 pub const BUFF_SIZE : usize = 1024;
+pub const NUMBER_FUNCTIONS : usize = 2;
 
 pub const PLAYER_MOVEMENT : [(f32, f32); 4] = [(-1.0,0.0),(1.0,0.0),(0.0,1.0),(0.0,-1.0)];
 pub const PROJECTILE_MOVEMENT : [f32; 2] = [-1.0,1.0];
 
-
 pub struct ParamFunc {
-    pub scale_x : f32,
-    pub scale_y : f32,
-    pub evaluate : fn(f32) -> (f32, f32)
+    pub scale_x : [f32;NUMBER_FUNCTIONS],
+    pub scale_y : [f32;NUMBER_FUNCTIONS]
 }
 
 impl ParamFunc {
     pub fn init(&mut self) {
-        // TODO : Change the 0.5 to something more logical to handle y=0;
-        self.scale_x = 0.5;
-        self.scale_y = 0.5;
-        for i in -1000..1000 {
-            let t = (i as f32) * PI / 1000.0;
-            let (x,y) = (self.evaluate)(t);
-            self.scale_x =  self.scale_x.max(x.abs());
-            self.scale_y = self.scale_y.max(y.abs());
+        for index in 0..NUMBER_FUNCTIONS {
+            // TODO : Change the 0.5 to something more logical to handle y=0;
+            self.scale_x[index] = 0.5;
+            self.scale_y[index] = 0.5;
+            for i in -1000..1000 {
+                let t = (i as f32) * PI / 1000.0;
+                let (x,y) = self.evaluate(index, t);
+                self.scale_x[index] = self.scale_x[index].max(x.abs());
+                self.scale_y[index] = self.scale_y[index].max(y.abs());
+            }
         }
+    }
+
+    pub fn evaluate(&self, index : usize, t : f32) -> (f32, f32) {
+        match index {
+            0 => {
+                cos_par(t)
+            },
+            1 => {
+                sin_par(t)
+            },
+            _ => {
+                panic!("GRRR");
+            }
+        }
+    }
+
+    pub fn give_percent_offset(&self, enum_ind : usize, t : f32) -> (f32, f32) {
+        let (offset_x, offset_y) = self.evaluate(enum_ind, t);
+        (offset_x / self.scale_x[enum_ind], offset_y / self.scale_y[enum_ind])
     }
 }
 
@@ -40,13 +61,13 @@ pub fn sin_par(t : f32) -> (f32, f32) {
     (t, f32::sin(t))
 }
 
-#[derive(Clone)]
+#[derive(Clone, Serialize)]
 pub enum Function {
-    Cos,
-    Sin
+    Cos = 0,
+    Sin = 1
 }
 
-#[derive(Clone)]
+#[derive(Clone, Serialize)]
 pub struct Opponent {
     pub center_x : f32,
     pub center_y : f32,
@@ -54,16 +75,6 @@ pub struct Opponent {
     pub proj_off_x : f32,
     pub proj_off_y : f32,
     pub id : i32
-}
-
-#[derive(Clone)]
-pub struct Player {
-    pub center_x : f32,
-    pub center_y : f32,
-    pub size : f32,
-    pub t : f32,
-    pub id : i32,
-    pub func : Function
 }
 
 pub trait PlayerLike {

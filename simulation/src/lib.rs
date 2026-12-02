@@ -13,8 +13,7 @@ static PLAYER_TRUE : Mutex<Player> = Mutex::new(Player{center_x:50.0, center_y:5
 static LAST_VERIF_TICK : Mutex<i32> = Mutex::new(0);
 static TIME_TICK_ZERO : Mutex<f64> = Mutex::new(0.0);
 
-static COS : Mutex<ParamFunc> = Mutex::new(ParamFunc{scale_x:0.0, scale_y:0.0, evaluate:cos_par});
-static SIN : Mutex<ParamFunc> = Mutex::new(ParamFunc{scale_x:0.0, scale_y:0.0, evaluate:sin_par});
+static PARAM_FUNCS : Mutex<Option<ParamFunc>> = Mutex::new(None);
 static CTX : Mutex<Option<web_sys::CanvasRenderingContext2d>> = Mutex::new(None);
 
 const DEFAULT_STATE : Option<State> = None;
@@ -29,15 +28,27 @@ pub struct Input {
     projectile_dir : ProjectileDirections
 }
 
+#[derive(Clone, Serialize)]
+#[wasm_bindgen]
+pub enum ProjectileDirections {
+    Backwards,
+    Forwards
+}
+
+#[derive(Clone, Serialize)]
+#[wasm_bindgen]
+pub enum MovementDirections {
+    Left,
+    Right,
+    Down,
+    Up
+}
+
 #[derive(Clone)]
 pub struct State {
     player : Player,
     opponents : Vec<Opponent>
 }
-
-
-
- 
 
 #[derive(Clone)]
 pub struct Player {
@@ -62,51 +73,17 @@ impl Player {
 
 impl PlayerLike for Player {
     fn get_position(&self) -> (f32, f32, f32, f32, f32, f32) {
-        let offset_x:f32;
-        let offset_y:f32;
-        let scale_x:f32;
-        let scale_y:f32;
-        match self.func {
-            Function::Cos => {
-                let cos = COS.lock().expect("Unable to lock cos");
-                (offset_x, offset_y) = (cos.evaluate)(self.t);
-                (scale_x, scale_y) = (cos.scale_x, cos.scale_y); 
-            },
-            Function::Sin => {
-                let sin = SIN.lock().expect("Unable to lock sin");
-                (offset_x, offset_y) = (sin.evaluate)(self.t);
-                (scale_x, scale_y) = (sin.scale_x, sin.scale_y); 
-            }
-        }
-        (self.center_x, self.center_y, self.size, PROJ_AREA_FACTOR * self.size * offset_x / scale_x, PROJ_AREA_FACTOR * self.size * offset_y / scale_y, PROJ_RATIO * self.size)
+        let guard = PARAM_FUNCS.lock().unwrap();
+        let (offset_x_perc, offset_y_perc) = guard.as_ref().unwrap().give_percent_offset(self.func.clone() as usize, self.t);
+        (self.center_x, self.center_y, self.size, PROJ_AREA_FACTOR * self.size * offset_x_perc, PROJ_AREA_FACTOR * self.size * offset_y_perc, PROJ_RATIO * self.size)
     }
-}
-
-
-#[derive(Clone, Serialize)]
-#[wasm_bindgen]
-pub enum ProjectileDirections {
-    Backwards,
-    Forwards
-}
-
-#[derive(Clone, Serialize)]
-#[wasm_bindgen]
-pub enum MovementDirections {
-    Left,
-    Right,
-    Down,
-    Up
 }
 
 
 #[wasm_bindgen(start)]
 pub fn initialise() {
     console_error_panic_hook::set_once();
-    let mut cos = COS.lock().unwrap();
-    cos.init();
-    let mut sin = SIN.lock().unwrap();
-    sin.init();
+    init_param();
     init_tick();
     init_state();
 }
@@ -189,6 +166,12 @@ extern {
 pub fn init_state() {
     let mut state = BUFFER_STATE.lock().unwrap();
     state[0] = Some(State{player:Player{center_x:50.0, center_y:50.0, size:10.0, t:0.0, id:1, func:Function::Cos}, opponents:vec![Opponent{center_x:100.0,center_y:100.0,size:30.0, proj_off_x:-5.0, proj_off_y:-5.0, id:2}]});
+}
+
+pub fn init_param() {
+    let mut guard = PARAM_FUNCS.lock().unwrap();
+    *guard = Some(ParamFunc{scale_x:[0.5;NUMBER_FUNCTIONS], scale_y:[0.5;NUMBER_FUNCTIONS]});
+    guard.as_mut().unwrap().init();
 }
 
 pub fn init_tick() {
