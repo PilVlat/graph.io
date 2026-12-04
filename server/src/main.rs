@@ -12,7 +12,7 @@ use std::collections::HashMap;
 use futures_util::{sink::SinkExt, stream::{StreamExt}};
 use serde::{Serialize, Deserialize};
 
-const PROCESS_TICKS_DELAY : u128 = (TICKRATE / 2.0) as u128;
+const PROCESS_TICKS_DELAY : u128 = (TICKRATE) as u128;
 const GRID_SIZE : f32 = 500.0;
 const SPEED : f32 = 10.0; // units / s
 const PROJ_RATIO : f32 = 0.5;
@@ -119,7 +119,7 @@ async fn main() {
 async fn handler(ws : WebSocketUpgrade) -> Response {
     ws.on_upgrade(handle_socket)
 }    
-
+/// Populates room.state_buffer[room.last_computed ... ]
 fn simulate_up_to(tick_limit : u128, room : &mut Room) {
     for i in (room.last_computed_tick)..tick_limit {
         let index = i  as usize % BUFF_SIZE;
@@ -157,7 +157,8 @@ async fn handle_socket(socket : WebSocket) {
         room.state_buffer[(room.last_computed_tick as usize) % BUFF_SIZE].players.insert(player_id, Player{center_x:50.0, center_y:50.0, size:10.0, t:0.0, id:player_id, func:Function::Cos});
     }
     while let Some(msg) = receiver.next().await {
-        println!("Received : {:?}", msg);
+        let req_time = Instant::now();
+        println!("Received : {:?} from {}", msg, player_id);
         let resp = msg.unwrap();
         if matches!(resp, Message::Close(_)) {
             {
@@ -169,22 +170,21 @@ async fn handle_socket(socket : WebSocket) {
             return;
         }
         let inp : Input = serde_json::from_str(resp.to_text().unwrap()).unwrap();
-        let room_cloned;
-        let curr_tick;
+        let room_cloned: Room;
+        let curr_tick: u128;
         {
             let mut guard= ROOMS.lock().unwrap();
             let room = guard.as_mut().unwrap().get_mut(&room_id).unwrap(); 
             curr_tick = room.start_time.elapsed().as_millis() * TICKRATE as u128 / 1000;
-            println!("{} -> {}", last_tick_input, curr_tick);
             let mut start_tick = last_tick_input;
             if curr_tick >= PROCESS_TICKS_DELAY {
                 start_tick = start_tick.max(curr_tick - PROCESS_TICKS_DELAY);
             }
+            println!("last = {} : {} -> {}", last_tick_input, start_tick, curr_tick);
             for val in start_tick..(curr_tick+PROCESS_TICKS_DELAY) {
                 room.inp_buffer[(val as usize) % BUFF_SIZE].insert(player_id, inp.clone());
             }
             simulate_up_to(curr_tick, room);
-            // room.inp_buffer[curr_tick % BUFF_SIZE] = 
             room_cloned = room.clone();
         }
         last_tick_input = curr_tick;

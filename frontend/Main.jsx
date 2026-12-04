@@ -9,11 +9,15 @@ await init();
 function Main() {
     const movementDir = useRef(MovementDirections.Right);
     const projectileDir = useRef(ProjectileDirections.Forwards);
+    const latencyRollingAvg = useRef(new Array(10));
+    const lastQuery = useRef(null);
     const socket = useRef(new WebSocket("ws://127.0.0.1:8080"));
     const serverResp = useRef(null);
     const TICKRATE = 10;
     useEffect(() => {
         socket.current.addEventListener("message", (e) => {
+            latencyRollingAvg.current.unshift(performance.now() - lastQuery.current);
+            latencyRollingAvg.current.pop();
             console.log(`Server sent : ${e.data}`);
             serverResp.current = e.data;
         });
@@ -75,8 +79,9 @@ function Main() {
     async function tick_update() {
         console.log("CALLED");
         socket.current.send(serialise_inp(movementDir.current, projectileDir.current));
+        lastQuery.current = performance.now();
         update_state_serv(serverResp.current); // Note this doesn't wait for the latest server response.
-        process_inputs(movementDir.current, projectileDir.current);
+        process_inputs(movementDir.current, projectileDir.current, latencyRollingAvg.current);
     }
 
     useEffect( () => {

@@ -20,7 +20,6 @@ const DEFAULT_STATE : Option<State> = None;
 const DEFAULT_INP : Option<Input> = None;
 static BUFFER_STATE : Mutex<[Option<State>; BUFF_SIZE]> = Mutex::new([DEFAULT_STATE;BUFF_SIZE]);
 static BUFFER_INP : Mutex<[Option<Input>; BUFF_SIZE]> = Mutex::new([DEFAULT_INP;BUFF_SIZE]);
-const TICKS_AHEAD : u128 = 5;
 
 #[derive(Serialize)]
 #[derive(Clone)]
@@ -117,49 +116,6 @@ pub fn draw_player<T : PlayerLike + 'static> (player : &T,  ctx : &CanvasRenderi
     ctx.fill();
 }
 
-pub fn average_player(player1 : Player, player2 : Player) -> Player {
-    return Player {
-        center_x : (player1.center_x + player2.center_x) / 2.0,
-        center_y : (player1.center_y + player2.center_y) / 2.0,
-        size : (player1.size + player2.size) / 2.0,
-        t : (player1.t + player2.t) / 2.0,
-        id : player2.id,
-        func : player2.func
-    };
-}
-
-pub fn average_opp(o1 : Opponent, o2 : Opponent) -> Opponent {
-    return Opponent {
-        center_x: (o1.center_x + o2.center_x) / 2.0,
-        center_y : (o1.center_y + o2.center_y) / 2.0,
-        size : (o1.size + o2.size) / 2.0,
-        proj_off_x : (o1.proj_off_x + o2.proj_off_x) / 2.0,
-        proj_off_y : (o1.proj_off_y + o2.proj_off_y) / 2.0,
-        id : o2.id
-    };
-}
-
-pub fn average(state1 : State, state2 : State) -> State {
-    let mut opps : Vec<Opponent> = vec![];
-    for opp1 in state2.opponents.iter() {
-        let mut found : bool = false;
-        for opp2 in state1.opponents.iter() {
-            if opp2.id == opp1.id {
-                opps.push(average_opp(opp1.clone(), opp2.clone()));
-                found = true;
-                break;
-            }
-        }
-        if !found {
-            opps.push(opp1.clone());
-        }
-    }
-    return State{
-        player:average_player(state1.player, state2.player),
-        opponents:opps
-    };
-}
-
 pub fn render(state_idx : usize) {
     if !is_ctx_init() {init_canvas_ctx();}
     let state : State;
@@ -197,8 +153,6 @@ pub fn render(state_idx : usize) {
         let mut display_guard = STATE_DISPLAY.lock().unwrap();
         *display_guard = Some(display_state);
     }
-
-
 }
 
 pub fn simulate_actions(state_idx : usize, input : Input) {
@@ -224,9 +178,10 @@ pub fn simulate_actions(state_idx : usize, input : Input) {
 }
 
 #[wasm_bindgen]
-pub fn process_inputs(movement_dir : MovementDirections, projectile_dir : ProjectileDirections) {
+pub fn process_inputs(movement_dir : MovementDirections, projectile_dir : ProjectileDirections, latency_rolling_average : Vec<f32>) {
     let verif_tick;
     let sim_tick;
+    let ticks_ahead : u128 = (latency_rolling_average.iter().sum::<f32>()  / (2 * latency_rolling_average.len()) as f32) as u128;
     {
         let tick_guard = LAST_VERIF_TICK.lock().unwrap();
         verif_tick = tick_guard.clone();
@@ -235,9 +190,9 @@ pub fn process_inputs(movement_dir : MovementDirections, projectile_dir : Projec
         let tick_guard = LAST_SIMULATED_TICK.lock().unwrap();
         sim_tick = tick_guard.clone();
     }
-    log(format!("B4 verif : {}, simulated : {}", verif_tick, sim_tick).as_str());
+    log(format!("B4 verif : {}, simulated : {}, ticks ahead : {}", verif_tick, sim_tick, ticks_ahead).as_str());
     let inp = Input{movement_dir, projectile_dir};
-    let sim_tick = ((sim_tick + (verif_tick + TICKS_AHEAD)) / 2).max(verif_tick);
+    let sim_tick = ((sim_tick + (verif_tick + ticks_ahead)) / 2).max(verif_tick);
     if sim_tick > verif_tick {
         log(format!("Should simulate from {} to {}", verif_tick, sim_tick).as_str());
         for tick in verif_tick..=sim_tick {
@@ -310,4 +265,48 @@ pub fn is_ctx_init() -> bool {
             }
         }
     }
+}
+
+
+pub fn average_player(player1 : Player, player2 : Player) -> Player {
+    return Player {
+        center_x : (player1.center_x + player2.center_x) / 2.0,
+        center_y : (player1.center_y + player2.center_y) / 2.0,
+        size : (player1.size + player2.size) / 2.0,
+        t : (player1.t + player2.t) / 2.0,
+        id : player2.id,
+        func : player2.func
+    };
+}
+
+pub fn average_opp(o1 : Opponent, o2 : Opponent) -> Opponent {
+    return Opponent {
+        center_x: (o1.center_x + o2.center_x) / 2.0,
+        center_y : (o1.center_y + o2.center_y) / 2.0,
+        size : (o1.size + o2.size) / 2.0,
+        proj_off_x : (o1.proj_off_x + o2.proj_off_x) / 2.0,
+        proj_off_y : (o1.proj_off_y + o2.proj_off_y) / 2.0,
+        id : o2.id
+    };
+}
+
+pub fn average(state1 : State, state2 : State) -> State {
+    let mut opps : Vec<Opponent> = vec![];
+    for opp1 in state2.opponents.iter() {
+        let mut found : bool = false;
+        for opp2 in state1.opponents.iter() {
+            if opp2.id == opp1.id {
+                opps.push(average_opp(opp1.clone(), opp2.clone()));
+                found = true;
+                break;
+            }
+        }
+        if !found {
+            opps.push(opp1.clone());
+        }
+    }
+    return State{
+        player:average_player(state1.player, state2.player),
+        opponents:opps
+    };
 }
