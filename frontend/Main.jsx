@@ -1,6 +1,6 @@
 import { StrictMode, useRef, useEffect } from "react";
 import { createRoot } from "react-dom/client";
-import init, { process_inputs, MovementDirections, ProjectileDirections, serialise_inp } from "./simulation_pkg/simulation.js"
+import init, { process_inputs, MovementDirections, ProjectileDirections, serialise_inp, update_state_serv } from "./simulation_pkg/simulation.js"
 
 await init();
 
@@ -10,15 +10,24 @@ function Main() {
     const movementDir = useRef(MovementDirections.Right);
     const projectileDir = useRef(ProjectileDirections.Forwards);
     const socket = useRef(new WebSocket("ws://127.0.0.1:8080"));
-    const TICKRATE = 30;
-    socket.current.addEventListener("message", (e) => {
-        console.log(`Server sent : ${e.data}`);
-    });
-
-    socket.current.addEventListener("open", (e) => {
-        console.log(`Server connected : ${e}`);
-        socket.current.send(serialise_inp(movementDir.current, projectileDir.current));
-    });
+    const serverResp = useRef(null);
+    const TICKRATE = 10;
+    useEffect(() => {
+        socket.current.addEventListener("message", (e) => {
+            console.log(`Server sent : ${e.data}`);
+            serverResp.current = e.data;
+        });
+    
+        socket.current.addEventListener("close", (e) => {
+            console.log("CLOSED THE CONNECTION");
+        });
+    
+        socket.current.addEventListener("open", (e) => {
+            console.log(`Server connected : ${e}`);
+            socket.current.send(serialise_inp(movementDir.current, projectileDir.current));
+        });
+        return (() => socket.current.close());
+    }, [])
 
 
     useEffect(() => {
@@ -34,7 +43,7 @@ function Main() {
     })
 
 
-    useEffect( () => {
+    useEffect(() => {
         function handleKeyDown(e) {
             switch (e.key) {
                 case ("w") :
@@ -59,12 +68,19 @@ function Main() {
                 break;
             };
         } 
-        addEventListener("keydown", handleKeyDown)            
+        addEventListener("keydown", handleKeyDown);   
         return () => removeEventListener("keydown", handleKeyDown);
     })
 
+    async function tick_update() {
+        console.log("CALLED");
+        socket.current.send(serialise_inp(movementDir.current, projectileDir.current));
+        update_state_serv(serverResp.current); // Note this doesn't wait for the latest server response.
+        process_inputs(movementDir.current, projectileDir.current);
+    }
+
     useEffect( () => {
-        const id = setInterval(() => process_inputs(movementDir.current, projectileDir.current), 1000 / TICKRATE);
+        const id = setInterval(() => tick_update(), 1000 / TICKRATE);
         return () => clearInterval(id);
     })
 
@@ -77,7 +93,5 @@ function Main() {
 console.log(document.getElementById("root"));
 const root = createRoot(document.getElementById("root"));
 root.render(
-    <StrictMode>
-        <Main/>
-    </StrictMode>
+    <Main/>
 )

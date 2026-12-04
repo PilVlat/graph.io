@@ -1,9 +1,9 @@
 use std::f32::consts::PI;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 pub const GRID_SIZE : f32 = 500.0;
 pub const SPEED : f32 = 10.0; // units / s
-pub const TICKRATE : f32 = 30.0;
+pub const TICKRATE : f32 = 10.0;
 pub const PROJ_RATIO : f32 = 0.5;
 pub const PROJ_AREA_FACTOR : f32 = 2.0;
 pub const START_SIZE : f32 = 10.0;
@@ -11,7 +11,7 @@ pub const BUFF_SIZE : usize = 1024;
 pub const NUMBER_FUNCTIONS : usize = 2;
 
 pub const PLAYER_MOVEMENT : [(f32, f32); 4] = [(-1.0,0.0),(1.0,0.0),(0.0,1.0),(0.0,-1.0)];
-pub const PROJECTILE_MOVEMENT : [f32; 2] = [-1.0,1.0];
+pub const PROJECTILE_MOVEMENT : [f32; 2] = [-0.1,0.1];
 
 pub struct ParamFunc {
     pub scale_x : [f32;NUMBER_FUNCTIONS],
@@ -61,13 +61,13 @@ pub fn sin_par(t : f32) -> (f32, f32) {
     (t, f32::sin(t))
 }
 
-#[derive(Clone, Serialize)]
+#[derive(Clone, Serialize, Deserialize, Debug)]
 pub enum Function {
     Cos = 0,
     Sin = 1
 }
 
-#[derive(Clone, Serialize)]
+#[derive(Clone, Serialize, Deserialize, Debug)]
 pub struct Opponent {
     pub center_x : f32,
     pub center_y : f32,

@@ -4,14 +4,14 @@ use std::any::Any;
 use std::sync::Mutex;
 use std::f32::consts::PI;
 use std::any::TypeId;
-use serde::Serialize;
+use std::time::{Duration, Instant};
+use serde::{Deserialize, Serialize};
 use utils::*;
 
-static PLAYER_DISPLAY : Mutex<Player> = Mutex::new(Player{center_x:50.0, center_y:50.0, size:10.0, t:0.0, id:1, func:Function::Cos});
-static PLAYER_TRUE : Mutex<Player> = Mutex::new(Player{center_x:50.0, center_y:50.0, size:10.0, t:0.0, id:1, func:Function::Cos});
+static STATE_DISPLAY : Mutex<Option<State>> = Mutex::new(None);
 
-static LAST_VERIF_TICK : Mutex<i32> = Mutex::new(0);
-static TIME_TICK_ZERO : Mutex<f64> = Mutex::new(0.0);
+static LAST_SIMULATED_TICK : Mutex<u128> = Mutex::new(0);
+static LAST_VERIF_TICK : Mutex<u128> = Mutex::new(0);
 
 static PARAM_FUNCS : Mutex<Option<ParamFunc>> = Mutex::new(None);
 static CTX : Mutex<Option<web_sys::CanvasRenderingContext2d>> = Mutex::new(None);
@@ -20,6 +20,7 @@ const DEFAULT_STATE : Option<State> = None;
 const DEFAULT_INP : Option<Input> = None;
 static BUFFER_STATE : Mutex<[Option<State>; BUFF_SIZE]> = Mutex::new([DEFAULT_STATE;BUFF_SIZE]);
 static BUFFER_INP : Mutex<[Option<Input>; BUFF_SIZE]> = Mutex::new([DEFAULT_INP;BUFF_SIZE]);
+const TICKS_AHEAD : u128 = 5;
 
 #[derive(Serialize)]
 #[derive(Clone)]
@@ -44,13 +45,19 @@ pub enum MovementDirections {
     Up
 }
 
-#[derive(Clone)]
+#[derive(Deserialize)]
+pub struct ServerState {
+    state : State,
+    curr_tick : u128
+}
+
+#[derive(Clone, Deserialize, Debug)]
 pub struct State {
     player : Player,
     opponents : Vec<Opponent>
 }
 
-#[derive(Clone)]
+#[derive(Clone, Deserialize, Debug)]
 pub struct Player {
     pub center_x : f32,
     pub center_y : f32,
@@ -79,13 +86,21 @@ impl PlayerLike for Player {
     }
 }
 
+#[wasm_bindgen]
+pub fn update_state_serv(resp : String) {
+    log(format!("SERVLFSKJFKDS {}", resp).as_str());
+    let response : ServerState = serde_json::from_str(resp.as_str()).unwrap();
+    let mut buff_state = BUFFER_STATE.lock().unwrap();
+    buff_state[response.curr_tick as usize % BUFF_SIZE] = Some(response.state.clone());
+    let mut verif_tick: std::sync::MutexGuard<'_, u128> = LAST_VERIF_TICK.lock().unwrap();
+    *verif_tick = response.curr_tick; 
+}
 
 #[wasm_bindgen(start)]
 pub fn initialise() {
     console_error_panic_hook::set_once();
     init_param();
     init_tick();
-    init_state();
 }
 
 pub fn draw_player<T : PlayerLike + 'static> (player : &T,  ctx : &CanvasRenderingContext2d) {
@@ -102,29 +117,96 @@ pub fn draw_player<T : PlayerLike + 'static> (player : &T,  ctx : &CanvasRenderi
     ctx.fill();
 }
 
+pub fn average_player(player1 : Player, player2 : Player) -> Player {
+    return Player {
+        center_x : (player1.center_x + player2.center_x) / 2.0,
+        center_y : (player1.center_y + player2.center_y) / 2.0,
+        size : (player1.size + player2.size) / 2.0,
+        t : (player1.t + player2.t) / 2.0,
+        id : player2.id,
+        func : player2.func
+    };
+}
+
+pub fn average_opp(o1 : Opponent, o2 : Opponent) -> Opponent {
+    return Opponent {
+        center_x: (o1.center_x + o2.center_x) / 2.0,
+        center_y : (o1.center_y + o2.center_y) / 2.0,
+        size : (o1.size + o2.size) / 2.0,
+        proj_off_x : (o1.proj_off_x + o2.proj_off_x) / 2.0,
+        proj_off_y : (o1.proj_off_y + o2.proj_off_y) / 2.0,
+        id : o2.id
+    };
+}
+
+pub fn average(state1 : State, state2 : State) -> State {
+    let mut opps : Vec<Opponent> = vec![];
+    for opp1 in state2.opponents.iter() {
+        let mut found : bool = false;
+        for opp2 in state1.opponents.iter() {
+            if opp2.id == opp1.id {
+                opps.push(average_opp(opp1.clone(), opp2.clone()));
+                found = true;
+                break;
+            }
+        }
+        if !found {
+            opps.push(opp1.clone());
+        }
+    }
+    return State{
+        player:average_player(state1.player, state2.player),
+        opponents:opps
+    };
+}
+
 pub fn render(state_idx : usize) {
     if !is_ctx_init() {init_canvas_ctx();}
-    let state_guard = BUFFER_STATE.lock().unwrap();
-    let state = (*state_guard)[state_idx].as_ref().unwrap();
+    let state : State;
+    {
+        let state_guard = BUFFER_STATE.lock().unwrap();
+        if (*state_guard)[state_idx].is_none() {
+            log(format!("TICK {} not set", state_idx).as_str());
+            return;
+        }
+        state = (*state_guard)[state_idx].as_ref().unwrap().clone();
+    }
+    let mut display_state : State;
+    {
+        let display_guard = STATE_DISPLAY.lock().unwrap();
+        if display_guard.is_none() {
+            display_state = state.clone();
+        } else {
+            display_state = display_guard.as_ref().unwrap().clone();
+        }
+    }
+    log(format!("{:?} {:?}", display_state, state).as_str());
     let ctx_guard = CTX.lock().unwrap();
-    
+    display_state = average(display_state, state);
     match &*ctx_guard {
         Some(ctx) => {
             ctx.reset();
-            draw_player(&state.player, ctx);
-            for opp in state.opponents.iter() {
+            draw_player(&display_state.player, ctx);
+            for opp in display_state.opponents.iter() {
                 draw_player(opp, ctx);
             }
         },
         None => {panic!("...");}
     }
+    {
+        let mut display_guard = STATE_DISPLAY.lock().unwrap();
+        *display_guard = Some(display_state);
+    }
+
 
 }
 
 pub fn simulate_actions(state_idx : usize, input : Input) {
     {
         let mut inp_guard = BUFFER_INP.lock().unwrap();
-        inp_guard[state_idx] = Some(input.clone());
+        if inp_guard[state_idx].is_none() {
+            inp_guard[state_idx] = Some(input.clone());
+        }
     }
     let mut states_guard = BUFFER_STATE.lock().unwrap();
     let mut prev_state;
@@ -133,7 +215,8 @@ pub fn simulate_actions(state_idx : usize, input : Input) {
             prev_state = state.clone();
         },
         None => {
-            panic!("state_idx not defined yet.")
+            log(format!("State {}, is None", state_idx).as_str());
+            return;
         }
     };
     prev_state.player.process_inputs(input);
@@ -142,10 +225,32 @@ pub fn simulate_actions(state_idx : usize, input : Input) {
 
 #[wasm_bindgen]
 pub fn process_inputs(movement_dir : MovementDirections, projectile_dir : ProjectileDirections) {
-    let mut tick_guard = LAST_VERIF_TICK.lock().unwrap();
-    render(*tick_guard as usize);
-    simulate_actions(*tick_guard as usize, Input{movement_dir, projectile_dir});
-    *tick_guard = (*tick_guard + 1) % BUFF_SIZE as i32;
+    let verif_tick;
+    let sim_tick;
+    {
+        let tick_guard = LAST_VERIF_TICK.lock().unwrap();
+        verif_tick = tick_guard.clone();
+    }
+    {
+        let tick_guard = LAST_SIMULATED_TICK.lock().unwrap();
+        sim_tick = tick_guard.clone();
+    }
+    log(format!("B4 verif : {}, simulated : {}", verif_tick, sim_tick).as_str());
+    let inp = Input{movement_dir, projectile_dir};
+    let sim_tick = ((sim_tick + (verif_tick + TICKS_AHEAD)) / 2).max(verif_tick);
+    if sim_tick > verif_tick {
+        log(format!("Should simulate from {} to {}", verif_tick, sim_tick).as_str());
+        for tick in verif_tick..=sim_tick {
+            simulate_actions(tick as usize % BUFF_SIZE, inp.clone());
+        }
+    } 
+    {
+        let mut tick_guard = LAST_SIMULATED_TICK.lock().unwrap();
+        *tick_guard = sim_tick;
+        log(format!("Updated ticks verified : {}, simulated : {}", verif_tick, *tick_guard).as_str());
+    }
+    render(sim_tick as usize % BUFF_SIZE);
+
 }
 
 #[wasm_bindgen]
@@ -163,11 +268,6 @@ extern {
     fn log(s : & str);
 }
 
-pub fn init_state() {
-    let mut state = BUFFER_STATE.lock().unwrap();
-    state[0] = Some(State{player:Player{center_x:50.0, center_y:50.0, size:10.0, t:0.0, id:1, func:Function::Cos}, opponents:vec![Opponent{center_x:100.0,center_y:100.0,size:30.0, proj_off_x:-5.0, proj_off_y:-5.0, id:2}]});
-}
-
 pub fn init_param() {
     let mut guard = PARAM_FUNCS.lock().unwrap();
     *guard = Some(ParamFunc{scale_x:[0.5;NUMBER_FUNCTIONS], scale_y:[0.5;NUMBER_FUNCTIONS]});
@@ -176,12 +276,12 @@ pub fn init_param() {
 
 pub fn init_tick() {
     {
-        let mut guard = LAST_VERIF_TICK.lock().unwrap();
+        let mut guard = LAST_SIMULATED_TICK.lock().unwrap();
         *guard = 0;
     }
     {
-        let mut guard = TIME_TICK_ZERO.lock().unwrap();
-        *guard = now();
+        let mut guard = LAST_VERIF_TICK.lock().unwrap();
+        *guard = 0;
     }
 }
 
