@@ -22,6 +22,13 @@ const DEFAULT_INP : Option<Input> = None;
 static BUFFER_STATE : Mutex<[Option<State>; BUFF_SIZE]> = Mutex::new([DEFAULT_STATE;BUFF_SIZE]);
 static BUFFER_INP : Mutex<[Option<Input>; BUFF_SIZE]> = Mutex::new([DEFAULT_INP;BUFF_SIZE]);
 
+#[derive(Clone,Serialize)]
+pub struct Packet {
+    input : Input,
+    packet_id : i32
+}
+
+
 #[derive(Serialize)]
 #[derive(Clone)]
 pub struct Input {
@@ -48,7 +55,8 @@ pub enum MovementDirections {
 #[derive(Deserialize)]
 pub struct ServerState {
     state : State,
-    curr_tick : u128
+    curr_tick : u128,
+    packet_id : i32
 }
 
 #[derive(Clone, Deserialize, Debug)]
@@ -210,8 +218,9 @@ pub fn process_inputs(movement_dir : MovementDirections, projectile_dir : Projec
 }
 
 #[wasm_bindgen]
-pub fn serialise_inp(movement_dir : MovementDirections, projectile_dir : ProjectileDirections) -> String {
-    serde_json::to_string(&Input{movement_dir, projectile_dir}).unwrap()
+pub fn serialise_inp(movement_dir : MovementDirections, projectile_dir : ProjectileDirections, id : i32) -> String {
+    log(format!("ID => {}", id).as_str());
+    serde_json::to_string(&Packet{input:Input{movement_dir, projectile_dir}, packet_id:id}).unwrap()
 }
 
 #[wasm_bindgen(js_namespace = performance)]

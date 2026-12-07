@@ -9,8 +9,15 @@ function Main() {
     const TICKRATE = 30;
     const movementDir = useRef(MovementDirections.Right);
     const projectileDir = useRef(ProjectileDirections.Forwards);
-    const latencyRollingAvg = useRef(new Array(10));
-    const lastQuery = useRef(null);
+    const latencyRollingAvg = useRef(null);
+    if (latencyRollingAvg.current === null) {
+        latencyRollingAvg.current = new Array(10);
+    }
+    const lastQueriesIndex = useRef(0);
+    const lastQueriesTimes = useRef(null);
+    if (lastQueriesTimes.current === null) {
+        lastQueriesTimes.current = new Array(1024);
+    }
     const socket = useRef(null);
     if (socket.current === null) {
         socket.current = new WebSocket(`ws://${import.meta.env.VITE_SERVER_IP}:8080`);
@@ -20,13 +27,14 @@ function Main() {
     useEffect(() => {
         if (!alive) return;
         function handleSocketMessage(e) {
-            latencyRollingAvg.current.unshift(performance.now() - lastQuery.current);
-            latencyRollingAvg.current.pop();
             console.log(`Server sent : ${e.data}`);
             serverResp.current = e.data;
-            if (JSON.parse(e.data).state.player.id === -1) {
+            const data = JSON.parse(e.data);
+            if (data.state.player.id === -1) {
                 setAlive(false);
             };
+            latencyRollingAvg.current.pop();
+            latencyRollingAvg.current.unshift(performance.now() - lastQueriesTimes.current[data.packet_id]);
         } 
 
         function handleSocketClose(e) {
@@ -35,7 +43,6 @@ function Main() {
 
         function handleSocketOpen(e) {
             console.log(`Server connected : ${e}`);
-            socket.current.send(serialise_inp(movementDir.current, projectileDir.current));
         }
 
         socket.current.addEventListener("message", handleSocketMessage);
@@ -103,8 +110,12 @@ function Main() {
         if (!alive) return;
         if (socket.current.readyState !== socket.current.OPEN) return;
         console.log("CALLED");
-        socket.current.send(serialise_inp(movementDir.current, projectileDir.current));
-        lastQuery.current = performance.now();// BUG MUST SET AN PACKET_ID OR NUMBER TO THE QUERY CAUSE IT OVERLAPS
+        
+        console.log(lastQueriesIndex.current);
+        lastQueriesTimes.current[lastQueriesIndex.current] = performance.now();
+        socket.current.send(serialise_inp(movementDir.current, projectileDir.current, lastQueriesIndex.current));
+        lastQueriesIndex.current = (lastQueriesIndex.current + 1) % lastQueriesTimes.current.length;
+        
         if (serverResp.current) update_state_serv(serverResp.current); // Note this doesn't wait for the latest server response.
         process_inputs(movementDir.current, projectileDir.current, latencyRollingAvg.current);
     }

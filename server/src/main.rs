@@ -23,6 +23,11 @@ const BUFF_SIZE : usize = 1024;
 static ROOMS : Mutex<Option<HashMap<i32, Room>>> = Mutex::new(None);
 static PARAM_FUNCS : Mutex<Option<ParamFunc>> = Mutex::new(None);
 
+#[derive(Clone, Deserialize)]
+pub struct Packet {
+    input : Input,
+    packet_id : i32
+}
 
 #[derive(Clone, Serialize, Deserialize)]
 pub struct Input {
@@ -74,7 +79,8 @@ impl Player {
 #[derive(Serialize)]
 pub struct ServerResponse {
     state : StateAnonymised,
-    curr_tick : u128
+    curr_tick : u128,
+    packet_id : i32
 }        
 
 #[derive(Serialize)]
@@ -179,7 +185,6 @@ async fn handle_socket(socket : WebSocket) {
     }
     println!("Created new player {} from new connection", player_id);
     while let Some(msg) = receiver.next().await {
-        let req_time = Instant::now();
         println!("Received : {:?} from {}", msg, player_id);
         let resp = msg.unwrap();
         if matches!(resp, Message::Close(_)) {
@@ -192,7 +197,8 @@ async fn handle_socket(socket : WebSocket) {
             println!("CLOSED CONNECTION");
             return;
         }
-        let inp : Input = serde_json::from_str(resp.to_text().unwrap()).unwrap();
+        let packet : Packet = serde_json::from_str(resp.to_text().unwrap()).unwrap(); 
+        let inp = packet.input;
         let room_cloned: Room;
         let curr_tick: u128;
         {
@@ -211,7 +217,7 @@ async fn handle_socket(socket : WebSocket) {
             room_cloned = room.clone();
         }
         last_tick_input = curr_tick;
-        let resp : ServerResponse = ServerResponse{state:anonymise_data(player_id, &room_cloned.state_buffer[curr_tick as usize % BUFF_SIZE]), curr_tick:curr_tick};
+        let resp : ServerResponse = ServerResponse{state:anonymise_data(player_id, &room_cloned.state_buffer[curr_tick as usize % BUFF_SIZE]), curr_tick:curr_tick, packet_id:packet.packet_id};
         println!("{}", (serde_json::to_string(&resp).unwrap()).as_str());
         sender.send(Message::text(serde_json::to_string(&resp).unwrap())).await.unwrap();
     }
