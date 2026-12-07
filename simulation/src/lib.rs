@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 use serde::{Deserialize, Serialize};
 use utils::*;
 
+const DISPLAY_STIFFNESS : f32 = 0.5; 
 static STATE_DISPLAY : Mutex<Option<State>> = Mutex::new(None);
 
 static LAST_SIMULATED_TICK : Mutex<u128> = Mutex::new(0);
@@ -180,7 +181,9 @@ pub fn simulate_actions(state_idx : usize, input : Input) {
 pub fn process_inputs(movement_dir : MovementDirections, projectile_dir : ProjectileDirections, latency_rolling_average : Vec<f32>) {
     let verif_tick;
     let sim_tick;
-    let ticks_ahead : u128 = (latency_rolling_average.iter().sum::<f32>()  / (2 * latency_rolling_average.len()) as f32) as u128;
+    log(format!("{:?}", latency_rolling_average).as_str());
+    let ticks_ahead : u128 = (TICKRATE * latency_rolling_average.iter().sum::<f32>()  / (2 * latency_rolling_average.len() * 1000) as f32) as u128;
+    log(format!("LATENCY : {} TICKS", ticks_ahead).as_str());
     {
         let tick_guard = LAST_VERIF_TICK.lock().unwrap();
         verif_tick = tick_guard.clone();
@@ -265,34 +268,37 @@ pub fn is_ctx_init() -> bool {
     }
 }
 
+pub fn avg_val(display_val : f32, val : f32) -> f32 {
+    return val * DISPLAY_STIFFNESS + display_val * (1.0 - DISPLAY_STIFFNESS);
+}
 
-pub fn average_player(player1 : Player, player2 : Player) -> Player {
+pub fn average_player(display_player : Player, player : Player) -> Player {
     return Player {
-        center_x : (player1.center_x + player2.center_x) / 2.0,
-        center_y : (player1.center_y + player2.center_y) / 2.0,
-        size : (player1.size + player2.size) / 2.0,
-        t : (player1.t + player2.t) / 2.0,
-        id : player2.id,
-        func : player2.func
+        center_x : avg_val(display_player.center_x, player.center_x),
+        center_y : avg_val(display_player.center_y, player.center_y),
+        size : avg_val(display_player.size, player.size),
+        t : avg_val(display_player.t, player.t),
+        id : player.id,
+        func : player.func
     };
 }
 
-pub fn average_opp(o1 : Opponent, o2 : Opponent) -> Opponent {
+pub fn average_opp(display_opp : Opponent, opp : Opponent) -> Opponent {
     return Opponent {
-        center_x: (o1.center_x + o2.center_x) / 2.0,
-        center_y : (o1.center_y + o2.center_y) / 2.0,
-        size : (o1.size + o2.size) / 2.0,
-        proj_off_x : (o1.proj_off_x + o2.proj_off_x) / 2.0,
-        proj_off_y : (o1.proj_off_y + o2.proj_off_y) / 2.0,
-        id : o2.id
+        center_x: avg_val(display_opp.center_x, opp.center_x),
+        center_y : avg_val(display_opp.center_y,  opp.center_y),
+        size : avg_val(display_opp.size, opp.size),
+        proj_off_x : avg_val(display_opp.proj_off_x, opp.proj_off_x),
+        proj_off_y : avg_val(display_opp.proj_off_y, opp.proj_off_y),
+        id : opp.id
     };
 }
 
-pub fn average(state1 : State, state2 : State) -> State {
+pub fn average(display_state : State, state : State) -> State {
     let mut opps : Vec<Opponent> = vec![];
-    for opp1 in state2.opponents.iter() {
+    for opp1 in state.opponents.iter() {
         let mut found : bool = false;
-        for opp2 in state1.opponents.iter() {
+        for opp2 in display_state.opponents.iter() {
             if opp2.id == opp1.id {
                 opps.push(average_opp(opp1.clone(), opp2.clone()));
                 found = true;
@@ -303,8 +309,10 @@ pub fn average(state1 : State, state2 : State) -> State {
             opps.push(opp1.clone());
         }
     }
+    // TODO : REMOVE
+    log(format!("disp : {:?} real : {:?} => avg : {:?}", display_state.player.clone(), state.player.clone(), average_player(display_state.player.clone(), state.player.clone())).as_str());
     return State{
-        player:average_player(state1.player, state2.player),
+        player:average_player(display_state.player, state.player),
         opponents:opps
     };
 }

@@ -5,19 +5,18 @@ import init, { process_inputs, MovementDirections, ProjectileDirections, seriali
 await init();
 
 
-
 function Main() {
+    const TICKRATE = 30;
     const movementDir = useRef(MovementDirections.Right);
     const projectileDir = useRef(ProjectileDirections.Forwards);
     const latencyRollingAvg = useRef(new Array(10));
     const lastQuery = useRef(null);
     const socket = useRef(null);
     if (socket.current === null) {
-        socket.current = new WebSocket("ws://127.0.0.1:8080");
+        socket.current = new WebSocket(`ws://${import.meta.env.VITE_SERVER_IP}:8080`);
     }
     const serverResp = useRef(null);
     const [alive, setAlive] = useState(true);
-    const TICKRATE = 10;
     useEffect(() => {
         if (!alive) return;
         function handleSocketMessage(e) {
@@ -105,8 +104,8 @@ function Main() {
         if (socket.current.readyState !== socket.current.OPEN) return;
         console.log("CALLED");
         socket.current.send(serialise_inp(movementDir.current, projectileDir.current));
-        lastQuery.current = performance.now();
-        update_state_serv(serverResp.current); // Note this doesn't wait for the latest server response.
+        lastQuery.current = performance.now();// BUG MUST SET AN PACKET_ID OR NUMBER TO THE QUERY CAUSE IT OVERLAPS
+        if (serverResp.current) update_state_serv(serverResp.current); // Note this doesn't wait for the latest server response.
         process_inputs(movementDir.current, projectileDir.current, latencyRollingAvg.current);
     }
 
