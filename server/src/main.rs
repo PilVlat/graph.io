@@ -112,7 +112,7 @@ async fn main() {
             inp_buffer:core::array::from_fn(|_i| HashMap::new())});
     }        
     let app : Router = Router::new().route("/", any(handler));
-    let listener = TcpListener::bind("127.0.0.1:8080").await.unwrap();
+    let listener = TcpListener::bind("0.0.0.0:8080").await.unwrap();
     axum::serve(listener, app).await.unwrap();
 }    
 
