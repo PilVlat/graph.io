@@ -111,8 +111,7 @@ pub fn draw_player<T : PlayerLike + 'static> (player : &T,  ctx : &CanvasRenderi
     ctx.fill();
     ctx.begin_path();
     ctx.set_fill_style_str(if is_opponent {"#f54242"} else {"#42f5e6"});
-    ctx.round_rect_with_f64((x + offset_x - proj_size / 2.0) as f64, (y - offset_y - proj_size / 2.0) as f64, proj_size as f64, proj_size as f64, (proj_size / 2.0) as f64).expect("Can't draw projectile on canvas");
-    // y - offset because positive is down in canvas
+    ctx.round_rect_with_f64((x + offset_x - proj_size / 2.0) as f64, (y + offset_y - proj_size / 2.0) as f64, proj_size as f64, proj_size as f64, (proj_size / 2.0) as f64).expect("Can't draw projectile on canvas");
     ctx.fill();
 }
 
@@ -205,7 +204,6 @@ pub fn process_inputs(movement_dir : MovementDirections, projectile_dir : Projec
         log(format!("Updated ticks verified : {}, simulated : {}", verif_tick, *tick_guard).as_str());
     }
     render(sim_tick as usize % BUFF_SIZE);
-
 }
 
 #[wasm_bindgen]

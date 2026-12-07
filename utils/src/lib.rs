@@ -49,7 +49,7 @@ impl ParamFunc {
 
     pub fn give_percent_offset(&self, enum_ind : usize, t : f32) -> (f32, f32) {
         let (offset_x, offset_y) = self.evaluate(enum_ind, t);
-        (offset_x / self.scale_x[enum_ind], offset_y / self.scale_y[enum_ind])
+        (offset_x / self.scale_x[enum_ind], -offset_y / self.scale_y[enum_ind])
     }
 }
 
@@ -86,4 +86,8 @@ impl PlayerLike for Opponent {
     fn get_position(&self) -> (f32, f32, f32, f32, f32, f32) {
         (self.center_x, self.center_y, self.size, self.proj_off_x, self.proj_off_y, self.size * PROJ_RATIO)
     }
+}
+
+pub fn square(a : f32) -> f32 {
+    return a * a;
 }

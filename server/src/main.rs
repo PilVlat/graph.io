@@ -1,5 +1,5 @@
 use axum::{
-    Router, extract::ws::{Message, WebSocket, WebSocketUpgrade}, response::{IntoResponse, Response}, routing::any, serve::Serve
+    Router, extract::ws::{Message::{self, Close}, WebSocket, WebSocketUpgrade}, response::{IntoResponse, Response}, routing::any, serve::Serve
 };
 use std::{any::Any, f32::consts::PI};
 use rand::RngExt;
@@ -136,9 +136,30 @@ fn simulate_up_to(tick_limit : u128, room : &mut Room) {
             new_player.process_inputs(input);
             new_players.insert(*player_id, new_player);
         }
+        let mut removed : Vec<i32> = vec![];
+        for (killer_id, killer) in new_players.iter() {
+            let (cx, cy, _, ox, oy, proj_size) = killer.get_position();
+            let (proj_x, proj_y) = (cx + ox, cy + oy);
+            for (target_id, target) in new_players.iter() {
+                if killer_id != target_id && is_eliminated(target, proj_x, proj_y, proj_size) {
+                    removed.push(*target_id);
+                    println!("{} KILLED {}", killer_id, target_id);
+                    println!("{:?} => {:?}", killer.get_position(), target.get_position());
+                    println!("{:?} => {:?}", (proj_x, proj_y), target.get_position());
+                }
+            }
+        }
+        for x in removed.iter() {
+            new_players.remove(x);
+        }
         room.state_buffer[(index + 1) % BUFF_SIZE] = State{players:new_players};
         room.last_computed_tick = tick_limit;
     }
+}
+
+fn is_eliminated(player : &Player, proj_x : f32, proj_y : f32, proj_size : f32) -> bool {
+    return square(player.center_x - proj_x) + square(player.center_y - proj_y) <= square(player.size + proj_size);
+
 }
 
 async fn handle_socket(socket : WebSocket) {
@@ -156,6 +177,7 @@ async fn handle_socket(socket : WebSocket) {
         }
         room.state_buffer[(room.last_computed_tick as usize) % BUFF_SIZE].players.insert(player_id, Player{center_x:50.0, center_y:50.0, size:10.0, t:0.0, id:player_id, func:Function::Cos});
     }
+    println!("Created new player {} from new connection", player_id);
     while let Some(msg) = receiver.next().await {
         let req_time = Instant::now();
         println!("Received : {:?} from {}", msg, player_id);
@@ -166,6 +188,7 @@ async fn handle_socket(socket : WebSocket) {
                 let room = room_guard.as_mut().unwrap().get_mut(&room_id).unwrap();
                 room.state_buffer[(room.last_computed_tick as usize) % BUFF_SIZE].players.remove(&player_id);
             }
+            let _ = sender.close().await;
             println!("CLOSED CONNECTION");
             return;
         }
@@ -205,7 +228,6 @@ fn anonymise_data(player_id : i32, state : &State) -> StateAnonymised {
             opponents.push(Opponent { center_x, center_y, size, proj_off_x, proj_off_y, id: *key });
         }
     }
-    assert!(player.id != -1);
     StateAnonymised{
         player    : player,
         opponents : opponents,
