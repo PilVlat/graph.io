@@ -115,12 +115,12 @@ pub fn draw_player<T : PlayerLike + 'static> (player : &T,  ctx : &CanvasRenderi
     let is_opponent : bool = player.type_id() == TypeId::of::<Opponent>();
     let (x, y, size, offset_x, offset_y, proj_size) = player.get_position();
     ctx.begin_path();
-    ctx.round_rect_with_f64((x - size / 2.0) as f64, (y - size / 2.0) as f64, size as f64, size as f64, (size / 2.0) as f64).expect("Can't draw player on canvas");
+    ctx.round_rect_with_f64((x - size) as f64, (y - size) as f64, 2.0 * size as f64, 2.0 * size as f64, size as f64).expect("Can't draw player on canvas");
     ctx.set_fill_style_str(if is_opponent {"#6f42f5"} else {"#245f8a"});
     ctx.fill();
     ctx.begin_path();
     ctx.set_fill_style_str(if is_opponent {"#f54242"} else {"#42f5e6"});
-    ctx.round_rect_with_f64((x + offset_x - proj_size / 2.0) as f64, (y + offset_y - proj_size / 2.0) as f64, proj_size as f64, proj_size as f64, (proj_size / 2.0) as f64).expect("Can't draw projectile on canvas");
+    ctx.round_rect_with_f64((x + offset_x - proj_size) as f64, (y + offset_y - proj_size) as f64, 2.0 * proj_size as f64, 2.0 * proj_size as f64, proj_size as f64).expect("Can't draw projectile on canvas");
     ctx.fill();
 }
 
@@ -147,6 +147,7 @@ pub fn render(state_idx : usize) {
     log(format!("{:?} {:?}", display_state, state).as_str());
     let ctx_guard = CTX.lock().unwrap();
     display_state = average(display_state, state);
+    log(format!("DISPLAY STATE : {:?}", display_state).as_str());
     match &*ctx_guard {
         Some(ctx) => {
             ctx.reset();
@@ -157,6 +158,7 @@ pub fn render(state_idx : usize) {
         },
         None => {panic!("...");}
     }
+    log("STATE UPDATED");
     {
         let mut display_guard = STATE_DISPLAY.lock().unwrap();
         *display_guard = Some(display_state);
@@ -282,6 +284,7 @@ pub fn avg_val(display_val : f32, val : f32) -> f32 {
 }
 
 pub fn average_player(display_player : Player, player : Player) -> Player {
+    log(format!("PLA. Disp : {:?}, Real : {:?} => Avg {:?}", (display_player.center_x, display_player.center_y), (player.center_x, player.center_y), (avg_val(display_player.center_x, player.center_x), avg_val(display_player.center_y, player.center_y))).as_str());
     return Player {
         center_x : avg_val(display_player.center_x, player.center_x),
         center_y : avg_val(display_player.center_y, player.center_y),
@@ -293,6 +296,7 @@ pub fn average_player(display_player : Player, player : Player) -> Player {
 }
 
 pub fn average_opp(display_opp : Opponent, opp : Opponent) -> Opponent {
+    log(format!("OPP. Disp : {:?}, Real : {:?} => Avg {:?}", (display_opp.center_x, display_opp.center_y), (opp.center_x, opp.center_y), (avg_val(display_opp.center_x, opp.center_x), avg_val(display_opp.center_y, opp.center_y))).as_str());
     return Opponent {
         center_x: avg_val(display_opp.center_x, opp.center_x),
         center_y : avg_val(display_opp.center_y,  opp.center_y),

@@ -186,6 +186,10 @@ async fn handle_socket(socket : WebSocket) {
     println!("Created new player {} from new connection", player_id);
     while let Some(msg) = receiver.next().await {
         println!("Received : {:?} from {}", msg, player_id);
+        if msg.is_err() {
+            println!("ERROR GETTING THE MESSAGE, message was {:?}", msg);    
+            return;
+        }
         let resp = msg.unwrap();
         if matches!(resp, Message::Close(_)) {
             {
