@@ -13,12 +13,6 @@ use futures_util::{sink::SinkExt, stream::{StreamExt}};
 use serde::{Serialize, Deserialize};
 
 const PROCESS_TICKS_DELAY : u128 = (TICKRATE) as u128;
-const GRID_SIZE : f32 = 500.0;
-const SPEED : f32 = 10.0; // units / s
-const PROJ_RATIO : f32 = 0.5;
-const PROJ_AREA_FACTOR : f32 = 2.0;
-const START_SIZE : f32 = 10.0;
-const BUFF_SIZE : usize = 1024;
 
 static ROOMS : Mutex<Option<HashMap<i32, Room>>> = Mutex::new(None);
 static PARAM_FUNCS : Mutex<Option<ParamFunc>> = Mutex::new(None);
