@@ -175,7 +175,7 @@ async fn handle_socket(socket : WebSocket) {
         while room.state_buffer[(room.last_computed_tick as usize) % BUFF_SIZE].players.contains_key(&player_id) {        
             player_id = rng.random_range(0..i32::MAX);
         }
-        room.state_buffer[(room.last_computed_tick as usize) % BUFF_SIZE].players.insert(player_id, Player{center_x:50.0, center_y:50.0, size:10.0, t:0.0, id:player_id, func:Function::Cos});
+        room.state_buffer[(room.last_computed_tick as usize) % BUFF_SIZE].players.insert(player_id, Player{center_x:rng.random_range(0.0..=GRID_SIZE), center_y:rng.random_range(0.0..=GRID_SIZE), size:START_SIZE, t:0.0, id:player_id, func:Function::Cos});
     }
     println!("Created new player {} from new connection", player_id);
     while let Some(msg) = receiver.next().await {
