@@ -62,7 +62,8 @@ pub struct ServerState {
 #[derive(Clone, Deserialize, Debug)]
 pub struct State {
     player : Player,
-    opponents : Vec<Opponent>
+    opponents : Vec<Opponent>,
+    food : Vec<Food>
 }
 
 #[derive(Clone, Deserialize, Debug)]
@@ -110,16 +111,39 @@ pub fn initialise() {
     init_param();
     init_tick();
 }
+pub fn draw_background(ctx : &CanvasRenderingContext2d) {
+    ctx.set_fill_style_str(COLOR_BACKGROUND);
+    ctx.fill_rect(0.0, 0.0, GRID_SIZE as f64, GRID_SIZE as f64);
+    const NUM_LINES : i32 = 10;
+    const WIDTH : f64 = GRID_SIZE as f64 / NUM_LINES as f64;
+    ctx.set_stroke_style_str(COLOR_CELL_LINES);
+    for i in 0..NUM_LINES {
+        ctx.begin_path();
+        ctx.move_to(0 as f64, WIDTH * i as f64);
+        ctx.line_to(GRID_SIZE as f64, WIDTH * i as f64);
+        ctx.move_to(WIDTH * i as f64, 0 as f64);
+        ctx.line_to(WIDTH * i as f64, GRID_SIZE as f64);
+        ctx.stroke();
+    }
+}
+
+pub fn draw_food(food : &Food, ctx : &CanvasRenderingContext2d) {
+    ctx.begin_path();
+    let size : f32 = food.food_type.clone() as i32 as f32;
+    ctx.round_rect_with_f64((food.x - size) as f64, (food.y - size) as f64, (size * 2.0) as f64, (size * 2.0) as f64, size as  f64).expect("Failed to draw food");
+    ctx.set_fill_style_str(COLOR_FOOD);
+    ctx.fill();
+}
 
 pub fn draw_player<T : PlayerLike + 'static> (player : &T,  ctx : &CanvasRenderingContext2d) {
     let is_opponent : bool = player.type_id() == TypeId::of::<Opponent>();
     let (x, y, size, offset_x, offset_y, proj_size) = player.get_position();
     ctx.begin_path();
     ctx.round_rect_with_f64((x - size) as f64, (y - size) as f64, 2.0 * size as f64, 2.0 * size as f64, size as f64).expect("Can't draw player on canvas");
-    ctx.set_fill_style_str(if is_opponent {"#6f42f5"} else {"#245f8a"});
+    ctx.set_fill_style_str(if is_opponent {COLOR_ENEMY_BODY} else {COLOR_PLAYER_BODY});
     ctx.fill();
     ctx.begin_path();
-    ctx.set_fill_style_str(if is_opponent {"#f54242"} else {"#42f5e6"});
+    ctx.set_fill_style_str(if is_opponent {COLOR_ENEMY_PROJECTILE} else {COLOR_PLAYER_PROJECTILE});
     ctx.round_rect_with_f64((x + offset_x - proj_size) as f64, (y + offset_y - proj_size) as f64, 2.0 * proj_size as f64, 2.0 * proj_size as f64, proj_size as f64).expect("Can't draw projectile on canvas");
     ctx.fill();
 }
@@ -151,10 +175,14 @@ pub fn render(state_idx : usize) {
     match &*ctx_guard {
         Some(ctx) => {
             ctx.reset();
-            draw_player(&display_state.player, ctx);
+            draw_background(ctx);
+            for food in display_state.food.iter() {
+                draw_food(food, ctx);
+            } 
             for opp in display_state.opponents.iter() {
                 draw_player(opp, ctx);
             }
+            draw_player(&display_state.player, ctx);
         },
         None => {panic!("...");}
     }
@@ -326,6 +354,7 @@ pub fn average(display_state : State, state : State) -> State {
     log(format!("disp : {:?} real : {:?} => avg : {:?}", display_state.player.clone(), state.player.clone(), average_player(display_state.player.clone(), state.player.clone())).as_str());
     return State{
         player:average_player(display_state.player, state.player),
-        opponents:opps
+        opponents:opps,
+        food:state.food
     };
 }

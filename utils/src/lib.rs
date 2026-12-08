@@ -9,6 +9,16 @@ pub const PROJ_AREA_FACTOR : f32 = 4.0;
 pub const START_SIZE : f32 = 10.0;
 pub const BUFF_SIZE : usize = 1024;
 pub const NUMBER_FUNCTIONS : usize = 2;
+pub const FOOD_RADIUS : i32 = 5;
+
+pub const COLOR_PLAYER_BODY : &str = "#245f8a";
+pub const COLOR_PLAYER_PROJECTILE : &str = "#42f5e6";
+pub const COLOR_ENEMY_BODY : &str = "#6f42f5";
+pub const COLOR_ENEMY_PROJECTILE : &str = "#f54242";
+pub const COLOR_BACKGROUND : &str = "#cdcdcd";
+pub const COLOR_CELL_LINES : &str = "#c5c5c5";
+pub const COLOR_FOOD : &str = "#b7f79c";
+
 
 pub const PLAYER_MOVEMENT : [(f32, f32); 4] = [(-1.0,0.0),(1.0,0.0),(0.0,1.0),(0.0,-1.0)];
 pub const PROJECTILE_MOVEMENT : [f32; 2] = [-0.1,0.1];
@@ -90,4 +100,18 @@ impl PlayerLike for Opponent {
 
 pub fn square(a : f32) -> f32 {
     return a * a;
+}
+
+#[derive(Clone, Serialize, Deserialize, Debug)]
+pub enum FoodTypes {
+    Small = 2,
+    Medium = 4,
+    Big = 8
+}
+
+#[derive(Clone, Serialize, Deserialize, Debug)]
+pub struct Food {
+    pub x : f32,
+    pub y : f32,
+    pub food_type : FoodTypes
 }

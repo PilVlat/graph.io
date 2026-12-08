@@ -1,8 +1,8 @@
 use axum::{
     Router, extract::ws::{Message::{self, Close}, WebSocket, WebSocketUpgrade}, response::{IntoResponse, Response}, routing::any, serve::Serve
 };
-use std::{any::Any, f32::consts::PI};
-use rand::RngExt;
+use std::{f32::consts::PI, vec};
+use rand::{RngExt, random_range};
 use std::{sync::Mutex};
 use tokio::net::TcpListener;
 // use tokio::{time::interval};
@@ -81,13 +81,15 @@ pub struct ServerResponse {
 pub struct StateAnonymised {
     player : Player,
     opponents : Vec<Opponent>,
+    food : Vec<Food>
 }    
 
 
 #[derive(Clone)]
 pub struct State {
-    pub players : HashMap<i32,Player>
-}    
+    pub players : HashMap<i32,Player>,
+    pub food : Vec<Food>
+}
 
 #[derive(Clone)]
 pub struct Room {
@@ -108,7 +110,7 @@ async fn main() {
             id:67,
             start_time:Instant::now(),
             last_computed_tick:0,
-            state_buffer:core::array::from_fn(|_i| State{players:HashMap::new()}),
+            state_buffer:core::array::from_fn(|_i| State{players:HashMap::new(), food:vec![]}),
             inp_buffer:core::array::from_fn(|_i| HashMap::new())});
     }        
     let app : Router = Router::new().route("/", any(handler));
@@ -118,13 +120,25 @@ async fn main() {
 
 async fn handler(ws : WebSocketUpgrade) -> Response {
     ws.on_upgrade(handle_socket)
-}    
+}
+
 /// Populates room.state_buffer[room.last_computed ... ]
 fn simulate_up_to(tick_limit : u128, room : &mut Room) {
     for i in (room.last_computed_tick)..tick_limit {
         let index = i  as usize % BUFF_SIZE;
         let mut new_players : HashMap<i32, Player> = HashMap::new();
-        for (player_id, player) in room.state_buffer[index].players.iter() {
+        let old_state = room.state_buffer.get(index).unwrap();
+        let mut new_food : Vec<Food> = vec![];
+        if old_state.food.len() <= 5 {
+            let food_type= match random_range(1..=3) {
+                1 => FoodTypes::Small,
+                2 => FoodTypes::Medium,
+                3 => FoodTypes::Big,
+                _ => panic!("Range issue")
+            };
+            new_food.push(Food{x:random_range(0.0..GRID_SIZE), y:random_range(0.0..GRID_SIZE), food_type:food_type});
+        }
+        for (player_id, player) in old_state.players.iter() {
             let input;
             match room.inp_buffer[index].get(player_id) {
                 Some(val) => {input = val.clone();}
@@ -152,15 +166,24 @@ fn simulate_up_to(tick_limit : u128, room : &mut Room) {
         for x in removed.iter() {
             new_players.remove(x);
         }
-        room.state_buffer[(index + 1) % BUFF_SIZE] = State{players:new_players};
+        for food in old_state.food.iter() {
+            let mut survives : bool = true;
+            for (_player_id, player) in new_players.iter_mut() {
+                if food_player_collision(food, player) {
+                    player.size = new_player_size(player.size, food.food_type.clone());
+                    survives = false;
+                    break;
+                }
+            }
+            if survives {
+                new_food.push(food.clone());
+            }
+        }
+        room.state_buffer[(index + 1) % BUFF_SIZE] = State{players:new_players, food:new_food};
         room.last_computed_tick = tick_limit;
     }
 }
 
-fn is_eliminated(player : &Player, proj_x : f32, proj_y : f32, proj_size : f32) -> bool {
-    return square(player.center_x - proj_x) + square(player.center_y - proj_y) <= square(player.size + proj_size);
-
-}
 
 async fn handle_socket(socket : WebSocket) {
     let (mut sender, mut receiver) = socket.split();
@@ -235,6 +258,7 @@ fn anonymise_data(player_id : i32, state : &State) -> StateAnonymised {
     StateAnonymised{
         player    : player,
         opponents : opponents,
+        food : state.food.clone()
     }
 }
 
@@ -243,4 +267,16 @@ pub fn init_param() {
     let mut guard = PARAM_FUNCS.lock().unwrap();
     *guard = Some(ParamFunc{scale_x:[0.5;NUMBER_FUNCTIONS], scale_y:[0.5;NUMBER_FUNCTIONS]});
     guard.as_mut().unwrap().init();
+}
+
+fn food_player_collision(food : &Food, player : &Player) -> bool {
+    return square(player.center_x - food.x) + square(player.center_y - food.y) <= square(food.food_type.clone() as i32 as f32 + player.size);
+}
+
+fn is_eliminated(player : &Player, proj_x : f32, proj_y : f32, proj_size : f32) -> bool {
+    return square(player.center_x - proj_x) + square(player.center_y - proj_y) <= square(player.size + proj_size);
+}
+
+fn new_player_size(old_size : f32, food_type : FoodTypes) -> f32 {
+    return (square(food_type as i32 as f32) + square(old_size)).sqrt();
 }
