@@ -2,7 +2,7 @@ use std::f32::consts::PI;
 use serde::{Deserialize, Serialize};
 
 pub const GRID_SIZE : f32 = 500.0;
-pub const SPEED : f32 = 10.0; // units / s
+pub const SPEED : f32 = 40.0; // units / s
 pub const TICKRATE : f32 = 30.0;
 pub const PROJ_RATIO : f32 = 0.5;
 pub const PROJ_AREA_FACTOR : f32 = 4.0;
