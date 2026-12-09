@@ -45,16 +45,24 @@ function Main() {
             console.log(`Server connected : ${e}`);
         }
 
+        function handleSocketError(e) {
+            console.log(e);
+            alert("Error connecting to the server.");
+        }
+
         socket.current.addEventListener("message", handleSocketMessage);
     
         socket.current.addEventListener("close", handleSocketClose);
     
         socket.current.addEventListener("open", handleSocketOpen);
 
+        socket.current.addEventListener("error", handleSocketError); 
+
         return (() => {
             socket.current.removeEventListener("message", handleSocketMessage);
             socket.current.removeEventListener("open", handleSocketOpen);
             socket.current.removeEventListener("close", handleSocketClose);
+            socket.current.removeEventListener("error", handleSocketError);
             socket.current.close();
             console.log("CLOSED SOCKET");
             console.log(socket.current);
