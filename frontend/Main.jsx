@@ -46,8 +46,7 @@ function Main() {
         }
 
         function handleSocketError(e) {
-            console.log(e);
-            alert("Error connecting to the server.");
+            alert("Error connecting to the server (Server probably offline).");
         }
 
         socket.current.addEventListener("message", handleSocketMessage);
